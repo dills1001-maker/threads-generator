@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Threads 7 天排程產生器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { font-family: 'PingFang TC', 'Heiti TC', 'Microsoft JhengHei', sans-serif; background-color: #fafafa; }
+        .glass-card { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); border: 1px solid #e5e7eb; }
+        .spinner { border: 3px solid #f3f3f3; border-top: 3px solid #000; border-radius: 50%; width: 20px; height: 20px; animation: spin 1s linear infinite; display: inline-block; vertical-align: middle; margin-right: 8px;}
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="text-gray-800 antialiased p-4 md:p-8">
+
+    <div class="max-w-4xl mx-auto">
+        <header class="mb-8 text-center">
+            <h1 class="text-3xl font-bold tracking-tight mb-2"><i class="fa-brands fa-threads"></i> Threads 7 天排程產生器</h1>
+            <p class="text-gray-500">內建內容策略師思維的自動化排程工具</p>
+        </header>
+
+        <div class="glass-card rounded-2xl p-6 shadow-sm mb-8">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-sm font-bold mb-1">💡 主題</label>
+                    <input type="text" id="topic" value="媽媽重返職場" class="w-full p-2 border rounded focus:ring-2 focus:ring-black outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-bold mb-1">🎯 目標受眾</label>
+                    <input type="text" id="audience" value="30-45歲女性" class="w-full p-2 border rounded focus:ring-2 focus:ring-black outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-bold mb-1">🎭 人設</label>
+                    <input type="text" id="persona" value="兼顧家庭與工作" class="w-full p-2 border rounded focus:ring-2 focus:ring-black outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-bold mb-1">🗣️ 口吻</label>
+                    <input type="text" id="tone" value="台灣口吻、自然口語、短句" class="w-full p-2 border rounded focus:ring-2 focus:ring-black outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-bold mb-1">📣 CTA 目標</label>
+                    <select id="cta" class="w-full p-2 border rounded focus:ring-2 focus:ring-black outline-none">
+                        <option value="互動留言" selected>互動留言</option>
+                        <option value="私訊關鍵字">私訊關鍵字</option>
+                        <option value="追蹤">追蹤</option>
+                        <option value="引流到蝦皮">引流到蝦皮</option>
+                    </select>
+                </div>
+                <div class="flex gap-2">
+                    <div class="w-1/2">
+                        <label class="block text-sm font-bold mb-1">📅 每天貼文數</label>
+                        <select id="postsPerDay" class="w-full p-2 border rounded focus:ring-2 focus:ring-black outline-none">
+                            <option value="1" selected>1 篇</option>
+                            <option value="2">2 篇</option>
+                        </select>
+                    </div>
+                    <div class="w-1/2">
+                        <label class="block text-sm font-bold mb-1">📝 字數上限</label>
+                        <input type="number" id="maxWords" value="150" class="w-full p-2 border rounded focus:ring-2 focus:ring-black outline-none">
+                    </div>
+                </div>
+                <div class="md:col-span-2">
+                    <label class="block text-sm font-bold mb-1">🚫 禁用詞 (選填，逗號分隔)</label>
+                    <input type="text" id="bannedWords" placeholder="例如：加油、努力、辛苦了" class="w-full p-2 border rounded focus:ring-2 focus:ring-black outline-none">
+                </div>
+                <div class="md:col-span-2 p-4 bg-gray-50 border rounded-lg mt-2">
+                    <label class="block text-sm font-bold mb-1 text-blue-600"><i class="fa-solid fa-robot"></i> AI 模式 (Gemini API Key)</label>
+                    <p class="text-xs text-gray-500 mb-2">留空則使用「內建模板模式」。填入 API Key 可啟用強大 AI 生成。</p>
+                    <input type="password" id="apiKey" placeholder="AIzaSy..." class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+            </div>
+
+            <button id="generateBtn" onclick="generateContent()" class="mt-6 w-full bg-black text-white font-bold py-3 rounded-lg hover:bg-gray-800 transition shadow-md">
+                <span id="btnText">✨ 產生 7 天排程</span>
+            </button>
+        </div>
+
+        <div id="outputSection" class="hidden">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-bold">📅 你的專屬內容排程</h2>
+                <button onclick="downloadCSV()" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 text-sm font-bold transition">
+                    <i class="fa-solid fa-file-csv"></i> 下載 CSV
+                </button>
+            </div>
+            <div id="resultsContainer" class="space-y-6"></div>
+        </div>
+    </div>
+
+    <script>
+        let generatedData = []; // Store data for CSV export
+
+        const angles = ["故事 (起承轉合)", "反差 (打破迷思)", "清單 (條列重點)", "毒舌/犀利 (痛點直擊)", "溫暖/同理 (情緒共鳴)", "實作/乾貨 (Step-by-step)", "總結/心法 (觀點提煉)"];
+
+        async function generateContent() {
+            const btn = document.getElementById('generateBtn');
+            const btnText = document.getElementById('btnText');
+            
+            // Get form values
+            const config = {
+                topic: document.getElementById('topic').value,
+                audience: document.getElementById('audience').value,
+                persona: document.getElementById('persona').value,
+                tone: document.getElementById('tone').value,
+                cta: document.getElementById('cta').value,
+                postsPerDay: parseInt(document.getElementById('postsPerDay').value),
+                maxWords: document.getElementById('maxWords').value,
+                bannedWords: document.getElementById('bannedWords').value,
+                apiKey: document.getElementById('apiKey').value.trim()
+            };
+
+            // UI Loading state
+            btn.disabled = true;
+            btn.classList.add('opacity-70');
+            btnText.innerHTML = '<span class="spinner"></span> 生成中...';
+            document.getElementById('outputSection').classList.add('hidden');
+
+            try {
+                if (config.apiKey) {
+                    await generateViaGemini(config);
+                } else {
+                    generateViaTemplate(config);
+                }
+                renderResults();
+                document.getElementById('outputSection').classList.remove('hidden');
+            } catch (error) {
+                alert("生成失敗：" + error.message);
+                console.error(error);
+            } finally {
+                btn.disabled = false;
+                btn.classList.remove('opacity-70');
+                btnText.innerHTML = '✨ 產生 7 天排程';
+            }
+        }
+
+        // --- Mode A: Template Generation ---
+        function generateViaTemplate(config) {
+            generatedData = [];
+            const times = ["08:30", "19:00"];
+            
+            for (let day = 1; day <= 7; day++) {
+                for (let p = 0; p < config.postsPerDay; p++) {
+                    const angle = angles[(day - 1 + p) % angles.length];
+                    const time = times[p];
+                    
+                    let threadsHook = `身為一個${config.persona}，關於${config.topic}，我曾經也走過彎路。`;
+                    if (angle.includes("反差")) threadsHook = `大家都以為${config.topic}很難？其實剛好相反。`;
+                    if (angle.includes("清單")) threadsHook = `給${config.audience}的 3 個${config.topic}生存法則，建議收藏。`;
+
+                    let ctaText = "";
+                    if (config.cta === "互動留言") ctaText = "你也有類似經驗嗎？留言告訴我！👇";
+                    if (config.cta === "私訊關鍵字") ctaText = "想知道我的秘密武器？私訊我「+1」領取。📩";
+                    if (config.cta === "追蹤") ctaText = "追蹤我，每天分享更多真實心得！✨";
+                    if (config.cta === "引流到蝦皮") ctaText = "主頁有連結，直接到蝦皮逛逛帶回家！🛒";
+
+                    const threadsPost = `${threadsHook}\n\n這幾年摸索下來，發現最重要的根本不是外在條件，而是心態的轉換。\n（這是一段根據「${angle}」切角生成的模擬內文，維持短句、好閱讀。）\n\n${ctaText}`;
+                    const fbPost = `${threadsHook}\n\n這是一篇比較長的 FB 貼文版本。身為${config.persona}，面對${config.audience}時，我們經常會遇到各式各樣的挑戰。\n\n其實，關於${config.topic}，核心的關鍵在於如何平衡。很多人在一開始會感到焦慮，但只要掌握了對的方法，就能迎刃而解。\n\n（這是擴展到約 250 字的 FB 版本，適合配上一張高質感的照片或圖卡。）\n\n${ctaText}`;
+                    
+                    generatedData.push({
+                        day: day,
+                        angle: angle,
+                        time: time,
+                        threads: threadsPost,
+                        fb: fbPost,
+                        hashtags: `#${config.topic} #${config.persona} #生活日常 #心得分享 #自我成長`,
+                        cta: config.cta
+                    });
+                }
+            }
+        }
+
+        // --- Mode B: Gemini API Generation ---
+        async function generateViaGemini(config) {
+            const prompt = `
+你是一位資深社群內容策略師。請幫我規劃 7 天的 Threads 與 FB 貼文排程。
+【需求參數】
+主題：${config.topic}
+目標受眾：${config.audience}
+人設：${config.persona}
+口吻：${config.tone}
+CTA目標：${config.cta}
+每天貼文數：${config.postsPerDay} 篇 (共 ${7 * config.postsPerDay} 篇)
+Threads字數上限：${config.maxWords} 字
+禁用詞：${config.bannedWords || "無"}
+
+【內容規則】
+1. 每天切角需不同，請在以下輪替：故事、反差、清單、毒舌/犀利、溫暖/同理、實作/乾貨、總結。
+2. Threads 版：短句、段落分明（多用換行）、前三行一定要是極強的「鉤子(Hook)」。
+3. FB 版：語氣延伸，字數約 250-400 字，適合搭配圖片閱讀。
+4. 結尾必須包含指定的 CTA，且要自然不硬銷。
+5. 提供 5-10 個精準的台灣繁體中文 Hashtags。
+
+請務必只回傳合法的 JSON 陣列格式（不要包含 markdown \`\`\`json 標籤，純粹的 JSON array 字串），格式如下：
+[
+  {
+    "day": 1,
+    "angle": "切角名稱",
+    "time": "建議發布時間 (如 08:00)",
+    "threads": "Threads 貼文內容...",
+    "fb": "FB 貼文內容...",
+    "hashtags": "#標籤1 #標籤2",
+    "cta": "使用的CTA文案"
+  }
+]
+`;
+
+            const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${config.apiKey}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: { temperature: 0.7 }
+                })
+            });
+
+            if (!response.ok) throw new Error("API 請求失敗，請檢查 API Key 是否正確。");
+            
+            const data = await response.json();
+            let textRes = data.candidates[0].content.parts[0].text;
+            
+            // Clean up markdown JSON block if AI ignored the instruction
+            textRes = textRes.replace(/```json/g, '').replace(/```/g, '').trim();
+            generatedData = JSON.parse(textRes);
+        }
+
+        // --- UI Rendering ---
+        function renderResults() {
+            const container = document.getElementById('resultsContainer');
+            container.innerHTML = '';
+
+            let currentDay = 0;
+            let dayCard = null;
+
+            generatedData.forEach((item, index) => {
+                if (item.day !== currentDay) {
+                    currentDay = item.day;
+                    dayCard = document.createElement('div');
+                    dayCard.className = 'bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mb-6';
+                    dayCard.innerHTML = `<div class="bg-gray-900 text-white px-4 py-2 font-bold flex justify-between">
+                        <span>Day ${item.day}</span>
+                    </div>`;
+                    container.appendChild(dayCard);
+                }
+
+                const postHtml = `
+                    <div class="p-4 border-t border-gray-100 ${index % 2 !== 0 ? 'bg-gray-50' : ''}">
+                        <div class="flex flex-wrap items-center gap-2 mb-3">
+                            <span class="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded-full font-bold">切角：${item.angle}</span>
+                            <span class="bg-gray-200 text-gray-700 text-xs px-2 py-1 rounded-full"><i class="fa-regular fa-clock"></i> ${item.time}</span>
+                        </div>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div class="border rounded-lg bg-white relative">
+                                <div class="bg-gray-100 px-3 py-1.5 border-b text-sm font-bold flex justify-between items-center">
+                                    <span><i class="fa-brands fa-threads"></i> Threads 版 (短平快)</span>
+                                    <button onclick="copyText('threads-${index}')" class="text-gray-500 hover:text-black" title="複製"><i class="fa-regular fa-copy"></i></button>
+                                </div>
+                                <div class="p-3 whitespace-pre-wrap text-sm" id="threads-${index}">${item.threads}\n\n${item.hashtags}</div>
+                            </div>
+
+                            <div class="border rounded-lg bg-white relative">
+                                <div class="bg-blue-50 px-3 py-1.5 border-b border-blue-100 text-sm font-bold text-blue-800 flex justify-between items-center">
+                                    <span><i class="fa-brands fa-facebook"></i> Facebook 版 (長文)</span>
+                                    <button onclick="copyText('fb-${index}')" class="text-blue-500 hover:text-blue-800" title="複製"><i class="fa-regular fa-copy"></i></button>
+                                </div>
+                                <div class="p-3 whitespace-pre-wrap text-sm" id="fb-${index}">${item.fb}\n\n${item.hashtags}</div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                dayCard.insertAdjacentHTML('beforeend', postHtml);
+            });
+        }
+
+        // --- Utils ---
+        function copyText(elementId) {
+            const text = document.getElementById(elementId).innerText;
+            navigator.clipboard.writeText(text).then(() => {
+                alert('已複製到剪貼簿！');
+            });
+        }
+
+        function downloadCSV() {
+            let csvContent = "\uFEFFDay,Time,Angle,Platform,Post,CTA,Hashtags\n"; // \uFEFF for Excel UTF-8 BOM
+
+            generatedData.forEach(item => {
+                const escapeCsv = (str) => `"${String(str).replace(/"/g, '""')}"`; // Handle commas and newlines
+
+                csvContent += `${item.day},${item.time},${item.angle},Threads,${escapeCsv(item.threads)},${item.cta},${escapeCsv(item.hashtags)}\n`;
+                csvContent += `${item.day},${item.time},${item.angle},Facebook,${escapeCsv(item.fb)},${item.cta},${escapeCsv(item.hashtags)}\n`;
+            });
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url);
+            link.setAttribute("download", "threads_schedule.csv");
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+    </script>
+</body>
+</html>
